@@ -32,9 +32,8 @@ does not.
   registry, never resolves a repo to a binary, and holds no opinion about
   whether a verb was well chosen. Those are questions about *one portfolio's*
   CLIs; this answers questions about *a* CLI. A consumer passes in a binary
-  name and gets a tree back. That is `standards/documentation.md` § "A repo is
-  a product for a stranger; the fleet is one deployment of it" applied to the
-  API surface rather than to the prose.
+  name and gets a tree back. Strangers use this package, so no one
+  deployment's knowledge belongs in its API.
 
 - **A recipe names an entry point, never a command list.** `recipe.go` holds
   per-tool knowledge for tools no reader can reach — aws, direnv, git and tmux —
@@ -72,10 +71,10 @@ does not.
   subcommands. That is how `gh` returned zero commands for months. A reader
   without a fixture pinning its shape is a reader nothing will notice breaking.
 
-- **The `go.mod` floor matches the house declaration, not the lowest version
-  the code needs** — `standards/go.md` § "Go version floor, and the toolchain
-  that is not the same question" is why a library cannot floor below the
-  generated CI's bottom.
+- **The `go.mod` floor is chosen for callers, not derived from the lowest
+  version the code needs.** Raising it excludes every caller on an older Go. A
+  security fix to the standard library moves the `toolchain` directive and
+  leaves the floor alone.
 
 ## Rules that live elsewhere
 
@@ -85,9 +84,9 @@ not restated here.
 
 ## Sanctioned exceptions
 
-- **No goreleaser**, per `standards/release.md` § "Go — go-semantic-release +
-  goreleaser", which drops that half for a library. `release.yml` still cuts the
-  tag, because the tag is what a consumer resolves.
+- **No goreleaser.** goreleaser builds binaries, and this package ships none.
+  `release.yml` still cuts the tag, because the tag is what a consumer
+  resolves.
 
 ## Never write the breaking-change trailer in a commit message
 
