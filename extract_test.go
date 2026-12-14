@@ -431,8 +431,8 @@ func TestTheRootHelpIsReadOnce(t *testing.T) {
 }
 
 // zk groups its commands under bare unindented labels inside the block. Ending
-// the block at any unindented line dropped every command underneath them, so it
-// read as a tool with no commands at all.
+// the block at any unindented line drops every command underneath them, so it
+// reads as a tool with no commands at all.
 func TestABareLabelDoesNotEndACommandBlock(t *testing.T) {
 	help := "Usage: demo <command>\n\n" +
 		"Commands:\n\n" +
@@ -1020,8 +1020,8 @@ func TestAnArgumentSpecIsNotPartOfTheCommandName(t *testing.T) {
 	}
 }
 
-// The colon became optional, so the gutter is the only thing left separating a
-// heading from a row that happens to end in "commands".
+// The colon is optional, so the gutter is what separates a heading from a row
+// that happens to end in "commands".
 func TestARowEndingInCommandsIsStillNotAHeading(t *testing.T) {
 	for _, row := range []string{
 		"metadata  Metadata related commands:",

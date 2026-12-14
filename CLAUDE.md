@@ -60,16 +60,15 @@ does not.
   own package.** What binds is containment rather than a blanket ban, so a
   consumer importing the core inherits nothing.
 
-  Nothing has needed the split yet. A `clisurface/pty` package was planned, for
-  reading a tool's help the way a person sees it, and the measurement killed it:
-  `COLUMNS`, `FORCE_COLOR` and a declared `TERM` reproduce everything a
-  pseudo-terminal produces. `DisplayRunner` is stdlib-only as a result. Measure
-  before reaching for a dependency here.
+  Nothing needs the split yet. Reading a tool's help the way a person sees it
+  takes no pseudo-terminal: `COLUMNS`, `FORCE_COLOR` and a declared `TERM`
+  reproduce everything one produces. `DisplayRunner` is stdlib-only for that
+  reason. Measure before reaching for a dependency here.
 
 - **Every reader gets a hostile fixture.** A parser change can silently *reduce*
   coverage, and the failure looks like a tool that legitimately has no
-  subcommands. That is how `gh` returned zero commands for months. A reader
-  without a fixture pinning its shape is a reader nothing will notice breaking.
+  subcommands, so nothing downstream flags it. A reader without a fixture
+  pinning its shape is a reader nothing will notice breaking.
 
 - **The `go.mod` floor is chosen for callers, not derived from the lowest
   version the code needs.** Raising it excludes every caller on an older Go. A

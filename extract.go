@@ -60,9 +60,9 @@ const (
 // DefaultMaxDepth bounds the walk when [Options].MaxDepth is not set.
 //
 // The bound exists because a parser that mistakes an argument list for a
-// command list recurses until the process dies, which is exactly what a Rich
-// "Arguments" panel once did. The walk is therefore always bounded by
-// something, whatever the number is.
+// command list recurses until the process dies, and a Rich "Arguments" panel
+// is shaped exactly like a command list. The walk is therefore always bounded
+// by something, whatever the number is.
 //
 // Four is meant to be generous rather than tight, sitting above how deep
 // cobra, clap and Typer tools such as kubectl, docker and gh nest. A tree the
@@ -247,8 +247,8 @@ var (
 var skip = map[string]bool{"help": true, "completion": true, "__complete": true}
 
 // notCommandPanel are Rich panel titles that hold something other than
-// subcommands. Reading an "Arguments" panel as a command list is what turned a
-// 12-command tool into a 1992-node walk.
+// subcommands. An "Arguments" panel read as a command list sends the walk into
+// every argument, so a tool of a dozen commands can grow to about 2,000 nodes.
 var notCommandPanel = []string{"option", "argument", "usage", "flag"}
 
 // notCommandGroup are the titles a hand-written screen files something other
@@ -380,7 +380,7 @@ func detectFramework(binary, rootHelp string, run Runner) (Framework, []child) {
 // build reads one node and everything below it. prefetched is the help screen
 // the caller already paid for, empty at every level but the root: Extract runs
 // the root --help to detect the framework, and running it a second time here
-// doubled the cost of every tool and doubled any side effect it has.
+// would double the cost of every tool and any side effect it has.
 func build(w walk, path []string, short string, depth int, parentHelp, prefetched string) *Node {
 	raw := prefetched
 	if raw == "" {
@@ -650,9 +650,8 @@ func listsCommands(help string) bool {
 // "Main commands:" and "All other commands:". A tool may open several such
 // blocks and every one of them is read.
 //
-// The colon is optional. oclif writes "COMMANDS" in caps with none, and ten
-// tools in a corpus of popular npm CLIs — eas, netlify, ntl, nypm, ipx among
-// them — read as flat tools while it was required.
+// The colon is optional. oclif writes "COMMANDS" in caps with none, as eas,
+// netlify, ntl, nypm and ipx do, and a required colon reads each as flat.
 //
 // The go command writes "The commands are:", and there the colon is required.
 // Without it, a wrapped sentence ending in "the commands are" would open a
@@ -811,9 +810,8 @@ func headingChildren(binary, help string) []child {
 		// The go command indents every row with a tab.
 		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
 			// Only a heading ends the block, and the colon is what marks one.
-			// zk groups its commands under bare unindented labels — NOTEBOOK,
-			// NOTES — and closing on any unindented line dropped every command
-			// underneath them. "Flags:" still closes it.
+			// zk groups its commands under bare unindented labels, NOTEBOOK and
+			// NOTES, which sit inside the block. "Flags:" closes it.
 			if strings.HasSuffix(trimmed, ":") {
 				inSection = false
 			}
@@ -916,9 +914,9 @@ func overflows(lines []string, i int) bool {
 // more than the name in three real shapes.
 //
 // yargs repeats the whole invocation — "nyc instrument <input> [output]" — and
-// oclif's netlify decorates each row with a shell prompt, "$ blobs". Both were
-// refused outright as names, and ten tools in a corpus of popular npm CLIs read
-// as flat between them, nyc, metro, newman, cdk and netlify among them.
+// oclif's netlify decorates each row with a shell prompt, "$ blobs". Neither
+// is a name as written, and refusing them reads nyc, metro, newman, cdk and
+// netlify as flat tools.
 //
 // The argument spec is dropped by keeping leading command words and stopping at
 // the first placeholder, which is what the section reader already does: "sync
