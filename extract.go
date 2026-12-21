@@ -352,29 +352,79 @@ func detectFramework(binary, rootHelp string, run Runner) (Framework, []child) {
 			return FrameworkCobra, kids
 		}
 	}
-	if strings.Contains(rootHelp, "╭─") {
-		return FrameworkRich, nil
-	}
-	if len(sectionRows(binary, rootHelp)) > 0 {
-		return FrameworkSection, nil
-	}
-	// After section, because that format writes a bare "Commands" heading with
-	// an underline rule where this one writes "…commands:" and no rule.
-	if len(headingChildren(binary, rootHelp)) > 0 {
-		return FrameworkHeading, nil
-	}
-	if len(argparseChildren(rootHelp)) > 0 {
-		return FrameworkArgparse, nil
-	}
-	if len(traitletsChildren(rootHelp)) > 0 {
-		return FrameworkTraitlets, nil
-	}
-	// Last, because its only mark is a title of the tool's choosing, so it may
-	// claim only a screen no reader with a firmer mark recognized.
-	if len(groupedChildren(rootHelp)) >= minGroupedRows {
-		return FrameworkGrouped, nil
+	for _, r := range readers {
+		if r.recognizes(binary, rootHelp) {
+			return r.fw, nil
+		}
 	}
 	return FrameworkFlat, nil
+}
+
+// A reader is one help-screen shape: the [Framework] it reports, how a root
+// screen is recognized as that shape, and how a screen of that shape yields its
+// commands.
+type reader struct {
+	fw         Framework
+	recognizes func(binary, rootHelp string) bool
+
+	// children is nil for a shape whose tree is not walked level by level.
+	children func(binary, help string) []child
+}
+
+// readers are the shapes read from the help screen, in the order
+// detectFramework tries them. Each one sees only a root screen that no earlier
+// entry claimed, so the order is part of what each recognizes.
+//
+// Cobra is not listed, because it is recognized by probing the tool rather
+// than by reading its screen, and its commands come from that probe.
+// [FrameworkFlat] is what no entry recognizes.
+var readers = []reader{
+	{
+		fw:         FrameworkRich,
+		recognizes: func(_, rootHelp string) bool { return strings.Contains(rootHelp, "╭─") },
+		children:   func(_, help string) []child { return richChildren(help) },
+	},
+	{
+		// The whole tree is on the root screen, so build assembles it there
+		// rather than reading children at each level.
+		fw:         FrameworkSection,
+		recognizes: func(binary, rootHelp string) bool { return len(sectionRows(binary, rootHelp)) > 0 },
+	},
+	{
+		// After section, because that format writes a bare "Commands" heading
+		// with an underline rule where this one writes "…commands:" and no rule.
+		fw:         FrameworkHeading,
+		recognizes: func(binary, rootHelp string) bool { return len(headingChildren(binary, rootHelp)) > 0 },
+		children:   headingChildren,
+	},
+	{
+		fw:         FrameworkArgparse,
+		recognizes: func(_, rootHelp string) bool { return len(argparseChildren(rootHelp)) > 0 },
+		children:   func(_, help string) []child { return argparseChildren(help) },
+	},
+	{
+		fw:         FrameworkTraitlets,
+		recognizes: func(_, rootHelp string) bool { return len(traitletsChildren(rootHelp)) > 0 },
+		children:   func(_, help string) []child { return traitletsChildren(help) },
+	},
+	{
+		// Last, because its only mark is a title of the tool's choosing, so it
+		// may claim only a screen no reader with a firmer mark recognized.
+		fw:         FrameworkGrouped,
+		recognizes: func(_, rootHelp string) bool { return len(groupedChildren(rootHelp)) >= minGroupedRows },
+		children:   func(_, help string) []child { return groupedChildren(help) },
+	},
+}
+
+// readerFor is the entry in readers that reports fw, and false for cobra and
+// flat, which no entry reports.
+func readerFor(fw Framework) (reader, bool) {
+	for _, r := range readers {
+		if r.fw == fw {
+			return r, true
+		}
+	}
+	return reader{}, false
 }
 
 // build reads one node and everything below it. prefetched is the help screen
@@ -424,8 +474,7 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 	}
 
 	var kids []child
-	switch w.fw {
-	case FrameworkCobra:
+	if w.fw == FrameworkCobra {
 		// __complete is exact about names but does not say what kind of name it
 		// is returning: for a leaf carrying ValidArgs it answers with the
 		// argument values, so a command accepting one of three fixed keywords
@@ -436,18 +485,8 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 			completion = cobraChildren(w.binary, path, w.run)
 		}
 		kids = keepListed(completion, helpCommandNames(help))
-	case FrameworkRich:
-		kids = richChildren(help)
-	case FrameworkHeading:
-		kids = headingChildren(w.binary, help)
-	case FrameworkArgparse:
-		kids = argparseChildren(help)
-	case FrameworkTraitlets:
-		kids = traitletsChildren(help)
-	case FrameworkGrouped:
-		kids = groupedChildren(help)
-	case FrameworkSection, FrameworkFlat:
-		kids = nil
+	} else if r, ok := readerFor(w.fw); ok && r.children != nil {
+		kids = r.children(w.binary, help)
 	}
 	var real []child
 	for _, k := range kids {
