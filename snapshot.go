@@ -2,8 +2,10 @@ package clisurface
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -52,6 +54,12 @@ func (s *Snapshot) Label() string {
 // The timestamp is passed in rather than read from the clock, so a caller can
 // write a snapshot with a time it controls and a test does not have to freeze
 // anything.
+//
+// A version file appears whole or not at all. Save writes the snapshot to a
+// temp file of its own in dir, then hard-links it to N.json. A link never
+// replaces an existing file, so two writers that both chose N cannot overwrite
+// each other: the one that loses takes the next number. An interrupted write
+// leaves at most a temp file, which [Versions] does not list.
 func Save(dir string, tools []*Tool, taken time.Time) (*Snapshot, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("create snapshot directory: %w", err)
@@ -65,15 +73,54 @@ func Save(dir string, tools []*Tool, taken time.Time) (*Snapshot, error) {
 		next = versions[len(versions)-1] + 1
 	}
 
-	snap := &Snapshot{Version: next, Taken: taken, Tools: tools}
+	for {
+		snap := &Snapshot{Version: next, Taken: taken, Tools: tools}
+		claimed, err := claimVersion(dir, snap)
+		if err != nil {
+			return nil, err
+		}
+		if claimed {
+			return snap, nil
+		}
+		next++
+	}
+}
+
+// claimVersion publishes snap as its version's file, and reports false when
+// another writer already holds that version.
+func claimVersion(dir string, snap *Snapshot) (bool, error) {
 	data, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("marshal snapshot: %w", err)
+		return false, fmt.Errorf("marshal snapshot: %w", err)
 	}
-	if err := os.WriteFile(snapshotPath(dir, next), append(data, '\n'), 0o644); err != nil {
-		return nil, fmt.Errorf("write snapshot: %w", err)
+	// The temp name starts with a dot and has no .json suffix, so a reader
+	// listing versions never sees a half-written one.
+	temp, err := os.CreateTemp(dir, ".snapshot-*.tmp")
+	if err != nil {
+		return false, fmt.Errorf("write snapshot: %w", err)
 	}
-	return snap, nil
+	// The temp goes whether or not the link succeeds. A leftover one is hidden
+	// from Versions, so failing to remove it costs disk and nothing else.
+	defer func() { _ = os.Remove(temp.Name()) }()
+	_, err = temp.Write(append(data, '\n'))
+	if err == nil {
+		// CreateTemp opens at 0600. A snapshot is read by whoever reads the
+		// directory, so it takes the mode an ordinary file would.
+		err = temp.Chmod(0o644)
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return false, fmt.Errorf("write snapshot: %w", err)
+	}
+	if err := os.Link(temp.Name(), snapshotPath(dir, snap.Version)); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("write snapshot: %w", err)
+	}
+	return true, nil
 }
 
 // Load reads one saved version, which labels itself by that version.
