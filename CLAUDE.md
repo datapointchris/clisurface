@@ -75,6 +75,23 @@ does not.
   security fix to the standard library moves the `toolchain` directive and
   leaves the floor alone.
 
+## Every external effect has one door
+
+Anything that leaves the process goes through one named function, and every
+caller uses it. A timeout, an environment change or a process-group rule
+attaches there, once.
+
+- **A subprocess** is built only in `capture` in `extract.go`. It holds the
+  help timeout, the pipe delay and `isolateGroup`. `execRunner` and
+  `DisplayRunner` are the two runners this package supplies, and both call
+  it. A caller's own `Options.Runner` replaces them, and what it runs is that
+  caller's business. No other file builds an `exec.Cmd`. `exec_unix.go` and
+  `exec_other.go` import `os/exec` only to type `isolateGroup`'s argument.
+- **The one file this package writes** is a snapshot version, written only by
+  `Save` in `snapshot.go`, through `claimVersion`. It publishes each version whole by linking a temp
+  file to `N.json`. Every other file is read.
+- **The network** is never reached.
+
 ## Rules that live elsewhere
 
 Layout, gofumpt, golangci-lint v2, doc comments, the module rules, and what to
