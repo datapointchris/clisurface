@@ -123,6 +123,17 @@ func ExtractAt(binary string, path []string, opts Options) (*Node, error) {
 		return found, nil
 	}
 
+	// A recipe hands the path to the tool, so each word must be a name a walk
+	// could have found. git reads a word starting with a dash as one of its own
+	// options, and aws_completer parses the words out of COMP_LINE. A walk only
+	// ever produces names isCommandName accepts, so this refuses no path a
+	// caller got from one.
+	for _, word := range path {
+		if !isCommandName(word) {
+			return nil, fmt.Errorf("clisurface: %q is not a command name %s could have", word, binary)
+		}
+	}
+
 	depth := opts.maxDepth()
 	if r.MaxDepth > 0 && r.MaxDepth < depth {
 		depth = r.MaxDepth
