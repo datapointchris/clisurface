@@ -175,14 +175,7 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 		return n
 	}
 
-	kids := r.Children(path, stripANSI(raw))
-	var real []child
-	for _, k := range kids {
-		if k.name == n.Name {
-			continue // a row echoing its own parent is a parse artifact
-		}
-		real = append(real, k)
-	}
+	real := keepNested(n.Name, r.Children(path, stripANSI(raw)))
 	if len(real) == 0 {
 		return n
 	}
@@ -268,7 +261,7 @@ var awsRecipe = recipe{
 			name := strings.TrimSpace(line)
 			// isCommandName refuses a leading dash, which is what keeps the
 			// flags an operation completes with out of the tree.
-			if !isCommandName(name) || skip[name] || seen[name] {
+			if !isOwnCommand(name) || seen[name] {
 				continue
 			}
 			seen[name] = true
@@ -331,7 +324,7 @@ var direnvRecipe = recipe{
 				}
 				name, _, _ := strings.Cut(trimmed, " ")
 				name = strings.TrimSuffix(name, ":")
-				if !isCommandName(name) || skip[name] {
+				if !isOwnCommand(name) {
 					continue
 				}
 				pending = append(pending, len(kids))
@@ -424,7 +417,7 @@ func gitTopLevel(help string) []child {
 			continue
 		}
 		name = strings.TrimSpace(name)
-		if !isCommandName(name) || skip[name] {
+		if !isOwnCommand(name) {
 			continue
 		}
 		kids = append(kids, child{name, strings.TrimSpace(desc)})
@@ -470,7 +463,7 @@ func gitSynopsisChildren(path []string, help string) []child {
 			continue
 		}
 		name := gitNextWord(path, strings.Fields(m[1]))
-		if name == "" || seen[name] || skip[name] {
+		if !isOwnCommand(name) || seen[name] {
 			continue
 		}
 		seen[name] = true
@@ -535,7 +528,7 @@ var tmuxRecipe = recipe{
 				continue
 			}
 			name := fields[0]
-			if !isCommandName(name) || skip[name] || seen[name] {
+			if !isOwnCommand(name) || seen[name] {
 				continue
 			}
 			seen[name] = true

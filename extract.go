@@ -477,22 +477,7 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 	} else if r, ok := readerFor(w.fw); ok && r.children != nil {
 		kids = r.children(w.binary, help)
 	}
-	var real []child
-	for _, k := range kids {
-		if k.name == n.Name {
-			continue // a row echoing its own parent is a parse artifact, not a command
-		}
-		// oclif namespaces with a colon rather than nesting: the command is
-		// `netlify agents:create`, and `netlify agents` is the whole of its
-		// parent. Reading the row as a child builds `netlify agents
-		// agents:create`, which does not run — and handing over a command that
-		// does not run is worse than stopping a level higher. Measured across a
-		// corpus of popular npm CLIs: 200 such nodes over five tools.
-		if strings.HasPrefix(k.name, n.Name+":") {
-			continue
-		}
-		real = append(real, k)
-	}
+	real := keepNested(n.Name, kids)
 	if len(real) == 0 {
 		return n
 	}
@@ -536,6 +521,30 @@ func nodeFromHelp(binary string, path []string, short, raw string, opts Options)
 }
 
 type child struct{ name, desc string }
+
+// keepNested is the rows on parent's screen that name a command below it.
+func keepNested(parent string, kids []child) []child {
+	var nested []child
+	for _, k := range kids {
+		if nestsUnder(parent, k.name) {
+			nested = append(nested, k)
+		}
+	}
+	return nested
+}
+
+// nestsUnder reports whether a row on parent's screen names a command below
+// parent. A row echoing its own parent is a parse artifact, not a command.
+//
+// oclif namespaces with a colon rather than nesting: the command is `netlify
+// agents:create`, and `netlify agents` is the whole of its parent. Reading the
+// row as a child builds `netlify agents agents:create`, which does not run —
+// and handing over a command that does not run is worse than stopping a level
+// higher. Measured across a corpus of popular npm CLIs: 200 such nodes over
+// five tools.
+func nestsUnder(parent, name string) bool {
+	return name != parent && !strings.HasPrefix(name, parent+":")
+}
 
 // helpCommandNames is the first word of every indented row in a help screen.
 //
@@ -593,7 +602,7 @@ func cobraChildren(binary string, path []string, run Runner) []child {
 		}
 		name, desc, _ := strings.Cut(line, "\t")
 		name = strings.TrimSpace(name)
-		if name == "" || strings.HasPrefix(name, "-") || skip[name] || !isCommandName(name) {
+		if !isOwnCommand(name) {
 			continue
 		}
 		kids = append(kids, child{name, strings.TrimSpace(desc)})
@@ -619,7 +628,7 @@ func richChildren(help string) []child {
 		if !inPanel {
 			continue
 		}
-		if m := panelRowRe.FindStringSubmatch(line); len(m) == 3 && !skip[m[1]] {
+		if m := panelRowRe.FindStringSubmatch(line); len(m) == 3 && isOwnCommand(m[1]) {
 			kids = append(kids, child{m[1], strings.TrimSpace(m[2])})
 		}
 	}
@@ -651,10 +660,9 @@ func commaRun(row string) []child {
 		if !isCommandName(name) {
 			return nil
 		}
-		if skip[name] {
-			continue
+		if isOwnCommand(name) {
+			out = append(out, child{name: name})
 		}
-		out = append(out, child{name: name})
 	}
 	return out
 }
@@ -767,7 +775,7 @@ func argparseChildren(help string) []child {
 				continue
 			}
 			name = strings.TrimSpace(name)
-			if !isCommandName(name) || skip[name] {
+			if !isOwnCommand(name) {
 				continue
 			}
 			kids = append(kids, child{name, strings.TrimSpace(desc)})
@@ -818,7 +826,7 @@ func traitletsChildren(help string) []child {
 			}
 			continue
 		}
-		if strings.ContainsAny(trimmed, " \t") || !isCommandName(trimmed) || skip[trimmed] {
+		if strings.ContainsAny(trimmed, " \t") || !isOwnCommand(trimmed) {
 			continue // the prose above the list, every line of which has spaces
 		}
 		kids = append(kids, child{name: trimmed})
@@ -879,7 +887,7 @@ func headingChildren(binary, help string) []child {
 		}
 		name, _, _ = strings.Cut(name, ",")
 		name = commandFromRow(name, binary)
-		if name == "" || skip[name] {
+		if first, _, _ := strings.Cut(name, " "); !isOwnCommand(first) {
 			continue
 		}
 		kids = append(kids, child{name, strings.TrimSpace(desc)})
@@ -926,7 +934,7 @@ func groupedChildren(help string) []child {
 			continue
 		}
 		words := strings.Fields(left)
-		if !isCommandName(words[0]) || skip[words[0]] || seen[words[0]] {
+		if !isOwnCommand(words[0]) || seen[words[0]] {
 			continue
 		}
 		seen[words[0]] = true
@@ -1137,11 +1145,12 @@ func sectionRows(binary, help string) []sectionRow {
 			}
 			words = append(words, w)
 		}
-		if len(words) == 0 || skip[words[0]] {
+		name := strings.Join(words, " ")
+		if len(words) == 0 || !isOwnCommand(words[0]) || !nestsUnder(binary, name) {
 			continue
 		}
 		kids = append(kids, sectionRow{
-			name:           strings.Join(words, " "),
+			name:           name,
 			desc:           strings.TrimSpace(desc),
 			verbsElsewhere: len(fields) > len(words) && verbPlaceholders[strings.ToLower(fields[len(words)])],
 		})
@@ -1166,6 +1175,13 @@ func titleIsNotCommands(title string) bool {
 		}
 	}
 	return false
+}
+
+// isOwnCommand reports whether a word names a command of the tool's own: a
+// command name, and not one of those every framework generates. Each reader asks
+// it of every row, because a reader is recognized by how many commands it reads.
+func isOwnCommand(word string) bool {
+	return isCommandName(word) && !skip[word]
 }
 
 func isCommandName(s string) bool {
