@@ -165,11 +165,11 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 	if raw == "" {
 		name, args := r.Help(binary, path)
 		if name == "" {
-			return recipeNode(binary, path, short, "", opts)
+			return nodeFromHelp(binary, path, short, "", opts)
 		}
 		raw = run(name, args...)
 	}
-	n := recipeNode(binary, path, short, raw, opts)
+	n := nodeFromHelp(binary, path, short, raw, opts)
 	if level >= maxDepth {
 		n.Bounded = true
 		return n
@@ -194,7 +194,7 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 		if r.LazyBelow > 0 && level+1 >= r.LazyBelow {
 			// Named but not read. Reading every one of aws's services costs a
 			// call per service for a screen showing one of them.
-			stub := recipeNode(binary, childPath, k.desc, "", opts)
+			stub := nodeFromHelp(binary, childPath, k.desc, "", opts)
 			stub.Unread = true
 			n.Children[i] = stub
 			continue
@@ -206,23 +206,6 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 		}()
 	}
 	wg.Wait()
-	return n
-}
-
-func recipeNode(binary string, path []string, short, raw string, opts Options) *Node {
-	help := stripANSI(raw)
-	n := &Node{Path: append([]string{}, path...), Short: short, Flags: uniqueFlags(help)}
-	if opts.WithBody {
-		n.Body = raw
-	}
-	if len(path) > 0 {
-		n.Name = path[len(path)-1]
-	} else {
-		n.Name = binary
-	}
-	if m := usageRe.FindStringSubmatch(help); m != nil {
-		n.Usage = strings.TrimSpace(m[1])
-	}
 	return n
 }
 

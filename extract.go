@@ -439,18 +439,7 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 	}
 	help := stripANSI(raw)
 
-	n := &Node{Path: append([]string{}, path...), Short: short, Flags: uniqueFlags(help)}
-	if w.opts.WithBody {
-		n.Body = raw
-	}
-	if len(path) > 0 {
-		n.Name = path[len(path)-1]
-	} else {
-		n.Name = w.binary
-	}
-	if m := usageRe.FindStringSubmatch(help); m != nil {
-		n.Usage = strings.TrimSpace(m[1])
-	}
+	n := nodeFromHelp(w.binary, path, short, raw, w.opts)
 	// A tool with no per-command help answers `tool sub --help` with the root
 	// screen, which hand-rolled help renderers routinely do. Reading that as
 	// sub's own children makes every command list its siblings, at every level,
@@ -523,6 +512,26 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 		}()
 	}
 	wg.Wait()
+	return n
+}
+
+// nodeFromHelp is one command as its own help screen describes it, with no
+// children. raw is the screen as the tool printed it, and empty for a command
+// that was named but not read.
+func nodeFromHelp(binary string, path []string, short, raw string, opts Options) *Node {
+	help := stripANSI(raw)
+	n := &Node{Path: append([]string{}, path...), Short: short, Flags: uniqueFlags(help)}
+	if opts.WithBody {
+		n.Body = raw
+	}
+	if len(path) > 0 {
+		n.Name = path[len(path)-1]
+	} else {
+		n.Name = binary
+	}
+	if m := usageRe.FindStringSubmatch(help); m != nil {
+		n.Usage = strings.TrimSpace(m[1])
+	}
 	return n
 }
 
