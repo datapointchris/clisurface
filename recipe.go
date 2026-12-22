@@ -316,7 +316,7 @@ var direnvRecipe = recipe{
 			}
 			if !strings.HasPrefix(line, " ") {
 				if !strings.HasSuffix(trimmed, ":") {
-					inSection = strings.HasSuffix(strings.ToLower(trimmed), "commands")
+					inSection = endsInCommands(trimmed)
 					continue
 				}
 				if !inSection {

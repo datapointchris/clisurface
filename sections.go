@@ -70,7 +70,7 @@ func isSectionHeading(lines []string, i int) bool {
 	if i > 0 && strings.TrimSpace(lines[i-1]) != "" {
 		return false
 	}
-	if strings.Contains(line, "  ") || strings.Contains(line, "\t") || len(strings.Fields(line)) > maxSectionTitleWords {
+	if hasGutter(line) || len(strings.Fields(line)) > maxSectionTitleWords {
 		return false
 	}
 	if colon := strings.IndexByte(line, ':'); colon >= 0 && colon != len(line)-1 {

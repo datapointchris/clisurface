@@ -675,28 +675,36 @@ func commaRun(row string) []child {
 // daemon holding the pipe. A tool that lists no commands has nothing the probe
 // could tell us, and is exactly the tool the probe can damage.
 //
-// Broader than [isCommandHeading] in the two directions cobra needs. The colon
-// is optional, because gh writes "CORE COMMANDS" and is still cobra.
-// Indentation is allowed, because sesh centers its "COMMANDS" heading inside a
-// styled box and is still cobra. Narrower in one: "The commands are:" is the go
-// command's heading and no cobra tool's, so a tool shaped like go is never
-// handed the probe.
+// Broader than [isCommandHeading] in the one direction cobra needs: indentation
+// is allowed, because sesh centers its "COMMANDS" heading inside a styled box
+// and is still cobra. Narrower in one: "The commands are:" is the go command's
+// heading and no cobra tool's, so a tool shaped like go is never handed the
+// probe.
 //
-// What replaces the indent test is the gutter: a heading is the whole line,
-// while a row carries a description after two or more spaces. That is what
-// keeps terraform's "metadata  Metadata related commands:" out.
+// What replaces the indent test is the gutter, which keeps terraform's
+// "metadata  Metadata related commands:" out.
 func listsCommands(help string) bool {
 	for _, line := range strings.Split(help, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.Contains(trimmed, "  ") || strings.Contains(trimmed, "\t") {
-			continue
-		}
-		lower := strings.ToLower(strings.TrimSuffix(trimmed, ":"))
-		if strings.HasSuffix(lower, "commands") {
+		if !hasGutter(trimmed) && endsInCommands(trimmed) {
 			return true
 		}
 	}
 	return false
+}
+
+// hasGutter reports whether a trimmed line is split into columns by two spaces
+// or a tab. A row carries its description after one, while a heading is the
+// whole line.
+func hasGutter(trimmed string) bool {
+	return strings.Contains(trimmed, "  ") || strings.Contains(trimmed, "\t")
+}
+
+// endsInCommands reports whether a title ends in "commands", in any case and
+// with or without a colon. gh writes "CORE COMMANDS" and cobra's own template
+// writes "Available Commands:".
+func endsInCommands(title string) bool {
+	return strings.HasSuffix(strings.TrimSuffix(strings.ToLower(title), ":"), "commands")
 }
 
 // isCommandHeading reports whether a line opens a block of commands.
@@ -721,14 +729,10 @@ func isCommandHeading(line, trimmed string) bool {
 	if line == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
 		return false
 	}
-	if strings.Contains(trimmed, "  ") || strings.Contains(trimmed, "\t") {
+	if hasGutter(trimmed) {
 		return false
 	}
-	lower := strings.ToLower(trimmed)
-	if strings.HasSuffix(lower, "commands are:") {
-		return true
-	}
-	return strings.HasSuffix(strings.TrimSuffix(lower, ":"), "commands")
+	return endsInCommands(trimmed) || strings.HasSuffix(strings.ToLower(trimmed), "commands are:")
 }
 
 // argparseChildren reads Python argparse's subparser block.

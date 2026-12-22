@@ -353,7 +353,7 @@ func TestProbeIsNeverRunOnAToolThatListsNoCommands(t *testing.T) {
 }
 
 // gh heads its list "CORE COMMANDS" with no colon and is still cobra, so the
-// gate cannot require the colon that isCommandHeading does.
+// gate cannot require a colon.
 func TestHeadingWithoutAColonStillEarnsTheProbe(t *testing.T) {
 	run := fakeRunner(map[string]string{
 		"--help":           "USAGE\n  demo <command>\n\nCORE COMMANDS\n  auth:  Authenticate\n",
