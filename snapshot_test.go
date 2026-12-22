@@ -255,3 +255,11 @@ func TestWriteDiffListsEachChange(t *testing.T) {
 		}
 	}
 }
+
+func TestALoadedNameKeepsItsTextAndLosesEveryTerminalControl(t *testing.T) {
+	name := "a\x1b]52;c;cHduZWQ=\x07b\x1b]0;title\x1b\\c\x1b[2Jd\u009be\r\x7f\x1b\nf\tg\x9bé"
+
+	if got, want := withoutControls(name), "abcdefg\ufffdé"; got != want {
+		t.Errorf("withoutControls(%q) = %q, want %q", name, got, want)
+	}
+}

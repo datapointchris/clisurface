@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Snapshot is one reading of a set of command surfaces, kept so a later reading
@@ -302,8 +303,11 @@ func missing(from, in map[Entry]bool) []Entry {
 }
 
 // WriteDiff renders a diff for a human.
+//
+// A snapshot file can come from someone else, so escape sequences and control
+// characters in its names are left out of what is written. The Diff keeps them.
 func WriteDiff(w io.Writer, d *Diff) error {
-	if _, err := fmt.Fprintf(w, "%s -> %s\n", d.From, d.To); err != nil {
+	if _, err := fmt.Fprintf(w, "%s -> %s\n", withoutControls(d.From), withoutControls(d.To)); err != nil {
 		return err
 	}
 	if d.Empty() {
@@ -327,12 +331,24 @@ func WriteDiff(w io.Writer, d *Diff) error {
 			return err
 		}
 		for _, line := range s.lines {
-			if _, err := fmt.Fprintf(w, "  %s\n", line); err != nil {
+			if _, err := fmt.Fprintf(w, "  %s\n", withoutControls(line)); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// withoutControls is s with nothing left in it that a terminal acts on: no
+// escape sequence, and no C0 or C1 control. A newline goes too, because s fills
+// one line of a diff and a second line would read as another entry.
+func withoutControls(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, stripANSI(s))
 }
 
 func strung(entries []Entry) []string {
