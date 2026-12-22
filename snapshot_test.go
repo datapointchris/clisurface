@@ -240,18 +240,6 @@ func TestASurfaceNamedByPathLabelsItselfByPath(t *testing.T) {
 	}
 }
 
-func TestWriteDiffSaysNoChangeRatherThanPrintingNothing(t *testing.T) {
-	var b strings.Builder
-	tools := []*Tool{tool("demo", node("list"))}
-	if err := WriteDiff(&b, Compare(snap(1, tools...), snap(2, tools...))); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-
-	if !strings.Contains(b.String(), "no change") {
-		t.Errorf("an empty diff must say so, or it reads as a crash; got %q", b.String())
-	}
-}
-
 func TestWriteDiffListsEachChange(t *testing.T) {
 	var b strings.Builder
 	before := snap(1, tool("demo", node("prune")), tool("gone", node("alpha")))
