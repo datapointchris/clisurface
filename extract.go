@@ -886,7 +886,7 @@ func headingChildren(binary, help string) []child {
 			continue
 		}
 		name, _, _ = strings.Cut(name, ",")
-		name = commandFromRow(name, binary)
+		name, _ = commandFromRow(name, binary)
 		if first, _, _ := strings.Cut(name, " "); !isOwnCommand(first) {
 			continue
 		}
@@ -975,9 +975,11 @@ func overflows(lines []string, i int) bool {
 // netlify as flat tools.
 //
 // The argument spec is dropped by keeping leading command words and stopping at
-// the first placeholder, which is what the section reader already does: "sync
-// push" stays two words while "run [options] <collection>" becomes one.
-func commandFromRow(left, binary string) string {
+// the first word that is not one: "sync push" stays two words while
+// "run [options] <collection>" becomes one. That word is returned as argument,
+// empty when the row has none, because a verb placeholder there says that the
+// command's verbs are on its own screen.
+func commandFromRow(left, binary string) (name, argument string) {
 	left = strings.TrimSpace(left)
 	left = strings.TrimPrefix(left, "$ ")
 	left = strings.TrimPrefix(left, binary+" ")
@@ -985,11 +987,12 @@ func commandFromRow(left, binary string) string {
 	var words []string
 	for _, w := range strings.Fields(left) {
 		if !isCommandName(w) {
+			argument = w
 			break
 		}
 		words = append(words, w)
 	}
-	return strings.Join(words, " ")
+	return strings.Join(words, " "), argument
 }
 
 // sectionTree assembles the whole tree from the root screen's rows. A row may
@@ -1102,7 +1105,7 @@ type sectionRow struct {
 
 // sectionRows reads the hand-rolled shape: a "Commands" heading, an underline
 // rule, then indented rows. Some such screens prefix each row with the tool's
-// own name and some do not, so the binary name is stripped when present.
+// own name and some do not, and [commandFromRow] reads both.
 func sectionRows(binary, help string) []sectionRow {
 	var kids []sectionRow
 	inSection := false
@@ -1129,30 +1132,19 @@ func sectionRows(binary, help string) []sectionRow {
 		// the left side is "name [args]" in every variant of this format, and
 		// the arg spellings vary too much to enumerate ([--tag <name>],
 		// <verb>, --to <path>).
-		row := strings.TrimPrefix(strings.TrimLeft(line, " "), binary+" ")
-		left, desc, found := strings.Cut(row, "  ")
+		left, desc, found := strings.Cut(strings.TrimLeft(line, " "), "  ")
 		if !found {
 			continue
 		}
-		// Keep every leading command word and stop at the first argument
-		// placeholder, so `sync push` stays two words while
-		// `backup [--tag <name>]` stays one.
-		fields := strings.Fields(left)
-		var words []string
-		for _, w := range fields {
-			if !isCommandName(w) {
-				break
-			}
-			words = append(words, w)
-		}
-		name := strings.Join(words, " ")
-		if len(words) == 0 || !isOwnCommand(words[0]) || !nestsUnder(binary, name) {
+		name, argument := commandFromRow(left, binary)
+		first, _, _ := strings.Cut(name, " ")
+		if !isOwnCommand(first) || !nestsUnder(binary, name) {
 			continue
 		}
 		kids = append(kids, sectionRow{
 			name:           name,
 			desc:           strings.TrimSpace(desc),
-			verbsElsewhere: len(fields) > len(words) && verbPlaceholders[strings.ToLower(fields[len(words)])],
+			verbsElsewhere: verbPlaceholders[strings.ToLower(argument)],
 		})
 	}
 	return kids

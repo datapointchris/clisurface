@@ -1014,7 +1014,7 @@ func TestAnArgumentSpecIsNotPartOfTheCommandName(t *testing.T) {
 		{"--json", ""},
 	}
 	for _, c := range cases {
-		if got := commandFromRow(c.row, "demo"); got != c.want {
+		if got, _ := commandFromRow(c.row, "demo"); got != c.want {
 			t.Errorf("commandFromRow(%q) = %q, want %q", c.row, got, c.want)
 		}
 	}
