@@ -52,6 +52,15 @@ type recipe struct {
 	LazyBelow int
 }
 
+// depthBound is how many words deep this tool is walked: the caller's bound, or
+// the recipe's own where that is lower.
+func (r recipe) depthBound(opts Options) int {
+	if r.MaxDepth > 0 {
+		return min(r.MaxDepth, opts.maxDepth())
+	}
+	return opts.maxDepth()
+}
+
 // recipes is the table, keyed by binary name.
 //
 // Every entry earns its place by being unreachable otherwise. A tool a reader
@@ -87,13 +96,8 @@ func extractByRecipe(binary string, r recipe, opts Options, run Runner) (*Tool, 
 		return nil, fmt.Errorf("clisurface: %q printed no help; is it on PATH?", binary)
 	}
 
-	depth := opts.maxDepth()
-	if r.MaxDepth > 0 && r.MaxDepth < depth {
-		depth = r.MaxDepth
-	}
-
 	t := &Tool{Binary: binary, Framework: FrameworkRecipe}
-	t.Root = buildByRecipe(binary, r, opts, run, nil, "", 0, depth, rootRaw)
+	t.Root = buildByRecipe(binary, r, opts, run, nil, "", 0, r.depthBound(opts), rootRaw)
 	return t, nil
 }
 
@@ -134,15 +138,11 @@ func ExtractAt(binary string, path []string, opts Options) (*Node, error) {
 		}
 	}
 
-	depth := opts.maxDepth()
-	if r.MaxDepth > 0 && r.MaxDepth < depth {
-		depth = r.MaxDepth
-	}
 	// LazyBelow is deliberately ignored here. This call is the moment the caller
 	// asked for those children, so stopping again where the first walk stopped
 	// would return the same stub and never make progress.
 	r.LazyBelow = 0
-	return buildByRecipe(binary, r, opts, run, path, "", len(path), depth, ""), nil
+	return buildByRecipe(binary, r, opts, run, path, "", len(path), r.depthBound(opts), ""), nil
 }
 
 func findNode(n *Node, path []string) *Node {
