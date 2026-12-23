@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -208,6 +210,10 @@ func (e Entry) String() string {
 // every command they carry. A tool that was not installed when a snapshot was
 // taken would otherwise contribute its entire tree as a change, burying the
 // single renamed flag the diff exists to surface.
+//
+// Unread lists each command that either side names but did not read, by
+// [Node].Unread. What the other side holds at or below one is in neither
+// Removed nor Added, because nothing says whether it changed.
 type Diff struct {
 	From         string   `json:"from"`
 	To           string   `json:"to"`
@@ -215,12 +221,14 @@ type Diff struct {
 	ToolsAdded   []string `json:"tools_added,omitempty"`
 	Removed      []Entry  `json:"removed,omitempty"`
 	Added        []Entry  `json:"added,omitempty"`
+	Unread       []Entry  `json:"unread,omitempty"`
 }
 
-// Empty reports whether the two surfaces are the same.
+// Empty reports whether the two surfaces are known to be the same, so a diff
+// with an unread command is not empty.
 func (d *Diff) Empty() bool {
 	return len(d.ToolsRemoved) == 0 && len(d.ToolsAdded) == 0 &&
-		len(d.Removed) == 0 && len(d.Added) == 0
+		len(d.Removed) == 0 && len(d.Added) == 0 && len(d.Unread) == 0
 }
 
 // Compare subtracts one surface from another.
@@ -254,8 +262,12 @@ func Compare(from, to *Snapshot) *Diff {
 	for _, name := range shared {
 		before := entries(fromTools[name])
 		after := entries(toTools[name])
-		d.Removed = append(d.Removed, missing(before, after)...)
-		d.Added = append(d.Added, missing(after, before)...)
+		unread := unreadCommands(fromTools[name])
+		unreadAfter := unreadCommands(toTools[name])
+		d.Removed = append(d.Removed, missing(before, after, unreadAfter)...)
+		d.Added = append(d.Added, missing(after, before, unread)...)
+		maps.Copy(unread, unreadAfter)
+		d.Unread = append(d.Unread, sorted(unread)...)
 	}
 	return d
 }
@@ -291,15 +303,46 @@ func entries(t *Tool) map[Entry]bool {
 	return out
 }
 
-func missing(from, in map[Entry]bool) []Entry {
-	var out []Entry
+// unreadCommands is each command that a tool names but whose own reading gave no
+// answer or was never asked for.
+func unreadCommands(t *Tool) map[Entry]bool {
+	out := map[Entry]bool{}
+	t.Walk(func(n *Node) {
+		if n.Unread {
+			out[Entry{Tool: t.Binary, Command: strings.Join(n.Path, " ")}] = true
+		}
+	})
+	return out
+}
+
+// missing is each entry of from that in lacks. unread is the commands in did not
+// read, and an entry at or below one of them is unknown there rather than
+// missing.
+func missing(from, in, unread map[Entry]bool) []Entry {
+	out := map[Entry]bool{}
 	for e := range from {
-		if !in[e] {
-			out = append(out, e)
+		if !in[e] && !atOrBelow(e, unread) {
+			out[e] = true
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
-	return out
+	return sorted(out)
+}
+
+// atOrBelow reports whether e is one of commands, a flag on one, or anything
+// below one.
+func atOrBelow(e Entry, commands map[Entry]bool) bool {
+	for c := range commands {
+		if e.Tool == c.Tool && strings.HasPrefix(e.Command+" ", c.Command+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+func sorted(entries map[Entry]bool) []Entry {
+	return slices.SortedFunc(maps.Keys(entries), func(a, b Entry) int {
+		return strings.Compare(a.String(), b.String())
+	})
 }
 
 // WriteDiff renders a diff for a human.
@@ -322,6 +365,7 @@ func WriteDiff(w io.Writer, d *Diff) error {
 		{"tools new", d.ToolsAdded},
 		{"removed", strung(d.Removed)},
 		{"added", strung(d.Added)},
+		{"not read, so not compared", strung(d.Unread)},
 	}
 	for _, s := range sections {
 		if len(s.lines) == 0 {

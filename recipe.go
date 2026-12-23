@@ -92,8 +92,8 @@ func extractByRecipe(binary string, r recipe, opts Options, run Runner) (*Tool, 
 		return nil, fmt.Errorf("clisurface: the recipe for %q reads nothing at its root", binary)
 	}
 	rootRaw := run(name, args...)
-	if strings.TrimSpace(stripANSI(rootRaw)) == "" {
-		return nil, fmt.Errorf("clisurface: %q printed no help; is it on PATH?", binary)
+	if unanswered(rootRaw) {
+		return nil, noRootHelp(binary)
 	}
 
 	t := &Tool{Binary: binary, Framework: FrameworkRecipe}
@@ -108,10 +108,12 @@ func extractByRecipe(binary string, r recipe, opts Options, run Runner) (*Tool, 
 // would have read them. It carries the path it was asked for, so a caller can
 // splice it in place of the stub it replaces.
 //
-// A node is marked unread only below the depth at which its tool's recipe stops
-// reading up front. ExtractAt still accepts a tool no recipe covers, so a caller
-// need not first ask how a tool was read: it reads that whole tool with
-// [Extract] and returns the node at path.
+// The node comes back with [Node].Unread set when the command gave no answer
+// this time either.
+//
+// ExtractAt accepts a tool no recipe covers, so a caller need not first ask how
+// a tool was read: it reads that whole tool with [Extract] and returns the node
+// at path.
 func ExtractAt(binary string, path []string, opts Options) (*Node, error) {
 	run := limited(opts.runner(), opts.concurrency())
 	r, ok := recipeFor(binary)
@@ -170,6 +172,10 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 		raw = run(name, args...)
 	}
 	n := nodeFromHelp(binary, path, short, raw, opts)
+	if unanswered(raw) {
+		n.Unread = true
+		return n
+	}
 	if level >= maxDepth {
 		n.Bounded = true
 		return n

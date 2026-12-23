@@ -1,6 +1,7 @@
 package clisurface
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,6 +119,38 @@ func TestAToolMissingOnOneSideIsReportedWholeNotPerCommand(t *testing.T) {
 		if e.Tool == "gone" {
 			t.Errorf("commands of an absent tool must not be listed individually, got %q", e.String())
 		}
+	}
+}
+
+// A help run or a completion call that gave no answer says nothing about what
+// the command holds, so a diff against that reading lists the command as unread
+// and none of its flags or verbs as removed.
+func TestACommandThatGaveNoAnswerIsUnreadRatherThanEmptied(t *testing.T) {
+	answers := map[string]string{
+		"--help":            cobraRoot,
+		"__complete ":       "books\tWork with books\n:4\nCompletion ended with directive: x",
+		"books --help":      "Usage:\n  demo books [command]\n\nAvailable Commands:\n  add    Add\n\nFlags:\n  --json\n",
+		"__complete books ": "add\tAdd\n:4\nCompletion ended with directive: x",
+		"books add --help":  "Usage:\n  demo books add [flags]\n",
+
+		"__complete books add ": ":4\nCompletion ended with directive: x",
+	}
+	whole := snap(1, extract(t, fakeRunner(answers)))
+
+	for _, silent := range []string{"books --help", "__complete books "} {
+		t.Run(silent, func(t *testing.T) {
+			partial := maps.Clone(answers)
+			delete(partial, silent)
+
+			d := Compare(whole, snap(2, extract(t, fakeRunner(partial))))
+
+			if len(d.Removed) != 0 || d.Empty() {
+				t.Errorf("removed = %v and Empty = %v, want nothing removed and a diff that is not empty", strung(d.Removed), d.Empty())
+			}
+			if got := strings.Join(strung(d.Unread), ","); got != "demo books" {
+				t.Errorf("unread = %q, want only `demo books`", got)
+			}
+		})
 	}
 }
 

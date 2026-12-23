@@ -211,6 +211,10 @@ missing rather than absent. aws comes back with every service named and none
 read. Reading them all up front costs one call per service, and a person
 browsing looks at a few.
 
+A command is marked the same way when asking it for help got no answer: the run
+timed out, never started, was killed or printed nothing. Asking again with
+`ExtractAt` may read it.
+
 ```go
 s3, err := clisurface.ExtractAt("aws", []string{"s3"}, clisurface.Options{})
 ```
@@ -268,3 +272,7 @@ A tool present on one side only is reported whole rather than as every command
 it carries. A tool that was not installed when a snapshot was taken would
 otherwise bury the one renamed flag the diff exists to surface. `Diff` carries
 JSON tags for a consumer that renders its own.
+
+A command that either side left unread is listed in `Diff.Unread`. What the other
+side holds at or below it is not reported as removed or added, because nothing
+says whether it changed. `Empty` is false while any command is unread.

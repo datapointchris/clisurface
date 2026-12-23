@@ -81,9 +81,12 @@ var helpTimeout = 20 * time.Second
 const pipeDelay = 2 * time.Second
 
 // A Runner runs a command and returns everything it printed, stdout and stderr
-// together. It returns the empty string when the command could not be run at
-// all. [Extract] refuses a root that printed nothing, and cannot tell a missing
-// binary from one that prints nothing for --help, so it refuses both alike.
+// together. It returns the empty string when the command could not be run, or
+// was stopped before it finished, because a screen cut short reads as a whole
+// one. The walk takes nothing printed as no answer: [Extract] refuses such a
+// root, and marks such a command below it with [Node].Unread. It cannot tell a
+// missing binary from one that prints nothing for --help, so it treats both
+// alike.
 //
 // A non-zero exit is not a failure here. Several tools print perfectly good
 // help and then exit 1, so the status is deliberately ignored and only the
@@ -181,6 +184,8 @@ type Node struct {
 	//
 	// A surface can be too large to read whole. aws has hundreds of services,
 	// and reading every one up front costs a call per service to show one screen.
+	// A command is marked too when asking for its help or its completions got no
+	// answer: the run timed out, never started, was killed or printed nothing.
 	Unread bool `json:"unread,omitempty"`
 
 	// Bounded marks a command the walk stopped at, under [Options].MaxDepth or a
@@ -294,9 +299,19 @@ func capture(binary string, args []string, env ...string) string {
 	cmd.Env = append(cmd.Environ(), env...)
 	cmd.WaitDelay = pipeDelay
 	isolateGroup(cmd)
-	out, _ := cmd.CombinedOutput() // a non-zero exit still prints usable help
+	// The error is not read, because it covers two runs that did answer: a
+	// non-zero exit still prints usable help, and so does a tool whose daemon
+	// holds the pipe after the tool itself exits.
+	out, _ := cmd.CombinedOutput()
+	if ctx.Err() != nil || cmd.ProcessState == nil || !cmd.ProcessState.Exited() {
+		return "" // timed out, never started, or killed by a signal
+	}
 	return string(out)
 }
+
+// unanswered reports whether a run gave nothing to read, which says that the
+// command was not read rather than that it holds no commands.
+func unanswered(raw string) bool { return strings.TrimSpace(stripANSI(raw)) == "" }
 
 // stripANSI removes escape sequences so a parser matches on the text rather
 // than on the color, hyperlinks or cursor movement the tool wrapped it in.
@@ -306,7 +321,7 @@ func stripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
 
 // Extract reads one binary's whole command tree.
 //
-// It returns an error when the binary prints nothing for --help, which is what
+// It returns an error when the binary gives no answer to --help, which is what
 // a name that is not on PATH does. Reading that as a tool with no subcommands
 // is the failure worth refusing: the result would be well formed, carry no
 // signal that anything was missing, and confidently describe a tool that does
@@ -317,15 +332,19 @@ func Extract(binary string, opts Options) (*Tool, error) {
 		return extractByRecipe(binary, r, opts, run)
 	}
 	rootRaw := run(binary, "--help")
-	rootHelp := stripANSI(rootRaw)
-	if strings.TrimSpace(rootHelp) == "" {
-		return nil, fmt.Errorf("clisurface: %q printed no help; is it on PATH?", binary)
+	if unanswered(rootRaw) {
+		return nil, noRootHelp(binary)
 	}
+	rootHelp := stripANSI(rootRaw)
 	fw, rootCompletion := detectFramework(binary, rootHelp, run)
 	w := walk{binary: binary, fw: fw, opts: opts, run: run, rootCompletion: rootCompletion}
 	t := &Tool{Binary: binary, Framework: w.fw}
 	t.Root = build(w, nil, "", 0, "", rootRaw)
 	return t, nil
+}
+
+func noRootHelp(binary string) error {
+	return fmt.Errorf("clisurface: %q printed no help, or did not finish printing it; is it on PATH?", binary)
 }
 
 // walk carries what does not change between levels, so build takes one of these
@@ -440,6 +459,10 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 	help := stripANSI(raw)
 
 	n := nodeFromHelp(w.binary, path, short, raw, w.opts)
+	if unanswered(raw) {
+		n.Unread = true
+		return n
+	}
 	// A tool with no per-command help answers `tool sub --help` with the root
 	// screen, which hand-rolled help renderers routinely do. Reading that as
 	// sub's own children makes every command list its siblings, at every level,
@@ -472,6 +495,9 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 		completion := w.rootCompletion
 		if len(path) > 0 {
 			completion = cobraChildren(w.binary, path, w.run)
+			// Cobra answers for a command with nothing below it too, so no
+			// answer says nothing about what this one holds.
+			n.Unread = completion == nil
 		}
 		kids = keepListed(completion, helpCommandNames(help))
 	} else if r, ok := readerFor(w.fw); ok && r.children != nil {
@@ -1063,6 +1089,10 @@ func readDeferredVerbs(w walk, nodes []*Node, rootHelp string) {
 			defer wg.Done()
 			args := append(append([]string{}, node.Path...), "--help")
 			help := stripANSI(w.run(w.binary, args...))
+			if unanswered(help) {
+				node.Unread = true
+				return
+			}
 			if help == rootHelp {
 				return
 			}
