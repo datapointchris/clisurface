@@ -90,19 +90,19 @@ func TestAUsageLineRepeatingOnlyThePathNamesNoSubcommand(t *testing.T) {
 	}
 }
 
-// filter-branch sleeps ten seconds by design, which was the whole of git's read
-// time. The command still appears; only its own screen is skipped.
+// filter-branch's own help sleeps by design. The command still appears; only
+// its own screen is skipped.
 func TestGitDoesNotReadFilterBranchsOwnHelp(t *testing.T) {
 	name, _ := gitRecipe.Help("git", []string{"filter-branch"})
 	if name != "" {
-		t.Errorf("filter-branch would be read, costing ten seconds")
+		t.Errorf("filter-branch's own help would be read, and it sleeps by design")
 	}
 	if name, args := gitRecipe.Help("git", []string{"worktree"}); name != "git" || strings.Join(args, " ") != "worktree -h" {
 		t.Errorf("worktree -> (%q, %v), want git worktree -h", name, args)
 	}
 }
 
-// tmux answers --help with 158 bytes of usage naming no commands. Its commands
+// tmux answers --help with usage naming no commands. Its commands
 // come from `tmux list-commands`, one per line with its argument spec.
 func TestTmuxReadsListCommands(t *testing.T) {
 	help := `attach-session [-dEfrx] [-c working-directory] [-t target-session]

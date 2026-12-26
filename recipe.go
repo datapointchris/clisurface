@@ -378,10 +378,10 @@ var gitRecipe = recipe{
 
 // gitNeverRead names git subcommands whose own help is not worth what it costs.
 //
-// `git filter-branch -h` sleeps for ten seconds. That is deliberate on git's
-// part — a warning steering people to filter-repo — and it was the whole of
-// git's read time: 10024ms of a 10082ms walk, against 3-5ms for every other
-// subcommand.
+// `git filter-branch -h` sleeps before it answers. That is deliberate on git's
+// part: a warning steering people to filter-repo. Every other subcommand
+// answers -h at once, so this one screen would take up nearly all of git's
+// walk. `time git filter-branch -h` shows how long the installed git sleeps.
 //
 // The command still appears, with the name and description its parent's listing
 // gave it. Only its own screen is skipped, so nothing is hidden.
@@ -389,7 +389,7 @@ var gitNeverRead = map[string]bool{
 	"filter-branch": true,
 }
 
-// gitTopLevel reads `git help -a`, which groups its rows under twelve
+// gitTopLevel reads `git help -a`, which groups its rows under
 // unindented headings.
 //
 // Every heading opens a list of commands except two — "User-facing repository,
@@ -398,9 +398,9 @@ var gitNeverRead = map[string]bool{
 // gitignore, gitglossary. Those are not runnable, and `git gitignore -h` is not
 // a command.
 //
-// Matching on "Commands" would be the obvious test and it drops 55 real
-// commands, because "Interacting with Others" and "Command aliases" do not say
-// it. So the exclusion is named instead: a heading about interfaces lists
+// Matching on "Commands" would be the obvious test, and it drops the real
+// commands listed under "Interacting with Others" and "Command aliases",
+// because neither heading says it. So the exclusion is named instead: a heading about interfaces lists
 // documents. `git --list-cmds=main,others,alias` agrees on which names are
 // commands, and is what to check against if git ever renames a section.
 func gitTopLevel(help string) []child {
@@ -509,8 +509,8 @@ func gitNextWord(path, words []string) string {
 
 // tmux -----------------------------------------------------------------------
 
-// tmuxRecipe reads tmux, whose `--help` is 158 bytes of usage naming no
-// commands at all. `tmux list-commands` names every one, with its arguments.
+// tmuxRecipe reads tmux, whose `--help` prints a usage line that names
+// no commands at all. `tmux list-commands` names every one, with its arguments.
 //
 // One level only: tmux has no per-command help to walk into, and
 // `list-commands` has already said everything there is.

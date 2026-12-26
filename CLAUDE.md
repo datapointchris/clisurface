@@ -41,7 +41,7 @@ does not.
   one portfolio's. What it must never hold is *what commands a tool has*. A list
   would be stale the day the tool released, while an entry point outlives it, so
   `git switch` appeared without anything here changing. The same goes for a
-  refusal: `gitNeverRead` skips one screen that costs ten seconds and still
+  refusal: `gitNeverRead` skips one screen that sleeps by design and still
   shows the command.
 
 - **A recipe is also where a tool is stopped from being walked.** direnv reads
