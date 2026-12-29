@@ -1,7 +1,9 @@
 package clisurface
 
 import (
+	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -856,6 +858,16 @@ func TestSilentBinaryIsAnErrorNotAnEmptyTree(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "demo") {
 		t.Errorf("error = %q, want it to name the binary", err)
+	}
+}
+
+// The default runner runs a binary from PATH, so a name missing there is the
+// cause the refusal can name, and a caller can test for it.
+func TestADefaultRunnerRefusalOfAMissingBinaryWrapsNotFound(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := Extract("nosuchtool", Options{})
+	if !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("error = %v, want it to wrap exec.ErrNotFound", err)
 	}
 }
 

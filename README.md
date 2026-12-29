@@ -63,7 +63,7 @@ first.
 `log.Fatal` prints that error after the date and time, then exits 1:
 
 ```text
-2026/11/14 14:20:30 clisurface: "nosuchtool" printed no help; is it on PATH?
+2026/11/14 14:20:30 clisurface: cannot run "nosuchtool": exec: "nosuchtool": executable file not found in $PATH
 ```
 
 An empty tree would be well formed and carry no sign that anything was missing.

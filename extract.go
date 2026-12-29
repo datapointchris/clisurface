@@ -84,9 +84,10 @@ const pipeDelay = 2 * time.Second
 // together. It returns the empty string when the command could not be run, or
 // was stopped before it finished, because a screen cut short reads as a whole
 // one. The walk takes nothing printed as no answer: [Extract] refuses such a
-// root, and marks such a command below it with [Node].Unread. It cannot tell a
-// missing binary from one that prints nothing for --help, so it treats both
-// alike.
+// root, and marks such a command below it with [Node].Unread. The string
+// carries no reason, so the walk treats a missing binary and a silent one
+// alike. At the root, [Extract] tells the two apart only for the default
+// runner, as its doc says.
 //
 // A non-zero exit is not a failure here. Several tools print perfectly good
 // help and then exit 1, so the status is deliberately ignored and only the
@@ -331,6 +332,10 @@ func StripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
 // is the failure worth refusing: the result would be well formed, carry no
 // signal that anything was missing, and confidently describe a tool that does
 // not exist.
+//
+// With the default runner, the error says when the binary cannot be found on
+// PATH. A caller's own [Runner] may run the binary somewhere else, so with one
+// the error says only that nothing was printed.
 func Extract(binary string, opts Options) (*Tool, error) {
 	run := limited(opts.runner(), opts.concurrency())
 	if r, ok := recipeFor(binary); ok {
@@ -338,7 +343,7 @@ func Extract(binary string, opts Options) (*Tool, error) {
 	}
 	rootRaw := run(binary, "--help")
 	if unanswered(rootRaw) {
-		return nil, noRootHelp(binary)
+		return nil, noRootHelp(binary, opts)
 	}
 	rootHelp := StripANSI(rootRaw)
 	fw, rootCompletion := detectFramework(binary, rootHelp, run)
@@ -348,8 +353,18 @@ func Extract(binary string, opts Options) (*Tool, error) {
 	return t, nil
 }
 
-func noRootHelp(binary string) error {
-	return fmt.Errorf("clisurface: %q printed no help, or did not finish printing it; is it on PATH?", binary)
+// noRootHelp refuses a root that gave nothing to read. A [Runner] returns no
+// reason, so the error names a cause only where this package can check one.
+// The default runner runs the binary from this process's PATH, so a failed
+// lookup there is the cause. A caller's own runner may run it anywhere, and a
+// lookup here would say nothing about that place.
+func noRootHelp(binary string, opts Options) error {
+	if opts.Runner == nil {
+		if _, err := exec.LookPath(binary); err != nil {
+			return fmt.Errorf("clisurface: cannot run %q: %w", binary, err)
+		}
+	}
+	return fmt.Errorf("clisurface: %q printed no help, or did not finish printing it", binary)
 }
 
 // walk carries what does not change between levels, so build takes one of these

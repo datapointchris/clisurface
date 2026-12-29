@@ -93,7 +93,7 @@ func extractByRecipe(binary string, r recipe, opts Options, run Runner) (*Tool, 
 	}
 	rootRaw := run(name, args...)
 	if unanswered(rootRaw) {
-		return nil, noRootHelp(binary)
+		return nil, noRootHelp(binary, opts)
 	}
 
 	t := &Tool{Binary: binary, Framework: FrameworkRecipe}
