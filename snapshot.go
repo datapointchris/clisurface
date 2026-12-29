@@ -392,7 +392,7 @@ func withoutControls(s string) string {
 			return -1
 		}
 		return r
-	}, stripANSI(s))
+	}, StripANSI(s))
 }
 
 func strung(entries []Entry) []string {

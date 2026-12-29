@@ -311,13 +311,18 @@ func capture(binary string, args []string, env ...string) string {
 
 // unanswered reports whether a run gave nothing to read, which says that the
 // command was not read rather than that it holds no commands.
-func unanswered(raw string) bool { return strings.TrimSpace(stripANSI(raw)) == "" }
+func unanswered(raw string) bool { return strings.TrimSpace(StripANSI(raw)) == "" }
 
-// stripANSI removes escape sequences so a parser matches on the text rather
-// than on the color, hyperlinks or cursor movement the tool wrapped it in.
-// Every reader runs on the result; only [Node].Body keeps what the tool
-// actually printed.
-func stripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
+// StripANSI removes every ECMA-48 escape sequence from s: color and other CSI
+// sequences, private and colon-form ones included, OSC hyperlinks and the other
+// string sequences, and the two-byte and charset escapes such as the one
+// tput's sgr0 writes. A parser then matches on the text rather than on what
+// the tool wrapped it in.
+//
+// Every reader here runs on the result; only [Node].Body keeps what the tool
+// actually printed. A caller rendering or matching a body as plain text strips
+// it with this.
+func StripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
 
 // Extract reads one binary's whole command tree.
 //
@@ -335,7 +340,7 @@ func Extract(binary string, opts Options) (*Tool, error) {
 	if unanswered(rootRaw) {
 		return nil, noRootHelp(binary)
 	}
-	rootHelp := stripANSI(rootRaw)
+	rootHelp := StripANSI(rootRaw)
 	fw, rootCompletion := detectFramework(binary, rootHelp, run)
 	w := walk{binary: binary, fw: fw, opts: opts, run: run, rootCompletion: rootCompletion}
 	t := &Tool{Binary: binary, Framework: w.fw}
@@ -456,7 +461,7 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 		args := append(append([]string{}, path...), "--help")
 		raw = w.run(w.binary, args...)
 	}
-	help := stripANSI(raw)
+	help := StripANSI(raw)
 
 	n := nodeFromHelp(w.binary, path, short, raw, w.opts)
 	if unanswered(raw) {
@@ -530,7 +535,7 @@ func build(w walk, path []string, short string, depth int, parentHelp, prefetche
 // children. raw is the screen as the tool printed it, and empty for a command
 // that was named but not read.
 func nodeFromHelp(binary string, path []string, short, raw string, opts Options) *Node {
-	help := stripANSI(raw)
+	help := StripANSI(raw)
 	n := &Node{Path: append([]string{}, path...), Short: short, Flags: uniqueFlags(help)}
 	if opts.WithBody {
 		n.Body = raw
@@ -617,7 +622,7 @@ func keepListed(kids []child, listed map[string]bool) []child {
 func cobraChildren(binary string, path []string, run Runner) []child {
 	args := append([]string{"__complete"}, path...)
 	args = append(args, "")
-	out := stripANSI(run(binary, args...))
+	out := StripANSI(run(binary, args...))
 	if !strings.Contains(out, ":") || !strings.Contains(out, "Completion ended") {
 		return nil
 	}
@@ -1088,7 +1093,7 @@ func readDeferredVerbs(w walk, nodes []*Node, rootHelp string) {
 		go func() {
 			defer wg.Done()
 			args := append(append([]string{}, node.Path...), "--help")
-			help := stripANSI(w.run(w.binary, args...))
+			help := StripANSI(w.run(w.binary, args...))
 			if unanswered(help) {
 				node.Unread = true
 				return

@@ -181,7 +181,7 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 		return n
 	}
 
-	real := keepNested(n.Name, r.Children(path, stripANSI(raw)))
+	real := keepNested(n.Name, r.Children(path, StripANSI(raw)))
 	if len(real) == 0 {
 		return n
 	}
