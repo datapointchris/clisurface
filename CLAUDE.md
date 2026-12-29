@@ -36,9 +36,9 @@ does not.
   deployment's knowledge belongs in its API.
 
 - **A recipe names an entry point, never a command list.** `recipe.go` holds
-  per-tool knowledge for tools no reader can reach — aws, direnv, git and tmux —
-  and that is not a violation of the rule above: git is every reader's git, not
-  one portfolio's. What it must never hold is *what commands a tool has*. A list
+  per-tool knowledge for tools no reader can reach, one entry per tool in its
+  `recipes` table. That is not a violation of the rule above: git is every
+  reader's git, not one portfolio's. What it must never hold is *what commands a tool has*. A list
   would be stale the day the tool released, while an entry point outlives it, so
   `git switch` appeared without anything here changing. The same goes for a
   refusal: `gitNeverRead` skips one screen that sleeps by design and still
