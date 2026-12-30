@@ -93,7 +93,7 @@ func extractByRecipe(binary string, r recipe, opts Options, run Runner) (*Tool, 
 	}
 	rootRaw := run(name, args...)
 	if unanswered(rootRaw) {
-		return nil, noRootHelp(binary)
+		return nil, noRootHelp(binary, opts)
 	}
 
 	t := &Tool{Binary: binary, Framework: FrameworkRecipe}
@@ -122,9 +122,9 @@ func ExtractAt(binary string, path []string, opts Options) (*Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		found := findNode(tool.Root, path)
-		if found == nil {
-			return nil, fmt.Errorf("clisurface: %q has no command %q", binary, strings.Join(path, " "))
+		found, matched := findNode(tool.Root, path)
+		if matched < len(path) {
+			return nil, noCommandAt(binary, path, found, matched)
 		}
 		return found, nil
 	}
@@ -147,19 +147,48 @@ func ExtractAt(binary string, path []string, opts Options) (*Node, error) {
 	return buildByRecipe(binary, r, opts, run, path, "", len(path), r.depthBound(opts), ""), nil
 }
 
-func findNode(n *Node, path []string) *Node {
-	if n == nil {
-		return nil
+// findNode follows path down from n. It returns the deepest node the path
+// reached and how many of its words led there, so a path that leaves the tree
+// still says where it left.
+func findNode(n *Node, path []string) (*Node, int) {
+	for i, word := range path {
+		next := childNamed(n, word)
+		if next == nil {
+			return n, i
+		}
+		n = next
 	}
-	if len(path) == 0 {
-		return n
-	}
+	return n, len(path)
+}
+
+func childNamed(n *Node, name string) *Node {
 	for _, c := range n.Children {
-		if c.Name == path[0] {
-			return findNode(c, path[1:])
+		if c.Name == name {
+			return c
 		}
 	}
 	return nil
+}
+
+// noCommandAt refuses a path whose word at matched names no command under
+// parent. The tree is already read, so the error lists what parent holds, or
+// says why it holds nothing to list.
+func noCommandAt(binary string, path []string, parent *Node, matched int) error {
+	missing := fmt.Sprintf("clisurface: %q has no command %q", binary, strings.Join(path, " "))
+	at := strings.Join(append([]string{binary}, path[:matched]...), " ")
+	switch {
+	case parent.Bounded:
+		return fmt.Errorf("%s; the walk stopped at %q at its depth bound, and a higher Options.MaxDepth reads below it", missing, at)
+	case parent.Unread:
+		return fmt.Errorf("%s; %q gave no help to read, so its commands are unknown", missing, at)
+	case len(parent.Children) == 0:
+		return fmt.Errorf("%s; %q has no commands below it", missing, at)
+	}
+	names := make([]string, len(parent.Children))
+	for i, c := range parent.Children {
+		names[i] = c.Name
+	}
+	return fmt.Errorf("%s; %q has %s", missing, at, strings.Join(names, ", "))
 }
 
 func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []string, short string, level, maxDepth int, prefetched string) *Node {
@@ -181,7 +210,7 @@ func buildByRecipe(binary string, r recipe, opts Options, run Runner, path []str
 		return n
 	}
 
-	real := keepNested(n.Name, r.Children(path, stripANSI(raw)))
+	real := keepNested(n.Name, r.Children(path, StripANSI(raw)))
 	if len(real) == 0 {
 		return n
 	}

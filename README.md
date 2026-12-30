@@ -63,7 +63,7 @@ first.
 `log.Fatal` prints that error after the date and time, then exits 1:
 
 ```text
-2026/11/14 14:20:30 clisurface: "nosuchtool" printed no help; is it on PATH?
+2026/11/14 14:20:30 clisurface: cannot run "nosuchtool": exec: "nosuchtool": executable file not found in $PATH
 ```
 
 An empty tree would be well formed and carry no sign that anything was missing.
@@ -190,7 +190,8 @@ go doc github.com/datapointchris/clisurface DisplayRunner
 
 `Node.Body` is what the tool printed, escape sequences included. `Usage` and
 `Flags` are parsed from the same screen with every escape sequence removed:
-color, hyperlinks and cursor movement alike. `Flags` is every `--long` flag the
+color, hyperlinks and cursor movement alike. `StripANSI` is that removal, for a
+caller that shows or matches a body as plain text. `Flags` is every `--long` flag the
 screen names, and short flags are not kept. `Short` is the description the
 parent's listing gave the command. The root has none. A command its parent
 lists without a description has an empty one, which is every aws name and every

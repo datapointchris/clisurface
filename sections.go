@@ -40,7 +40,7 @@ func Sections(body string) []Section {
 	lines := strings.Split(body, "\n")
 	plain := make([]string, len(lines))
 	for i, line := range lines {
-		plain[i] = strings.TrimRight(stripANSI(line), " \t\r")
+		plain[i] = strings.TrimRight(StripANSI(line), " \t\r")
 	}
 	margin := pageMargin(plain)
 	for i, line := range plain {
